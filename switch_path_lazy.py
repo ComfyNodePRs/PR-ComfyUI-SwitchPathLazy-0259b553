@@ -1,6 +1,7 @@
 # switch_path_lazy.py
 
 from server import PromptServer
+from comfy_execution.graph_utils import ExecutionBlocker  # Important !
 
 class AnyType(str):
     """Wildcard type to accept any input/output type"""
@@ -35,31 +36,43 @@ class SwitchPathLazy:
     def check_lazy_status(self, state, on_true=None, on_false=None, **kwargs):
         """Tell ComfyUI which lazy input is required"""
         if state:
-            return ["on_true"]
+            return ["on_true"]   # Only require on_true if state=True
         else:
-            return ["on_false"]
+            return ["on_false"]  # Only require on_false if state=False
 
     def execute(self, state, on_true=None, on_false=None, unique_id=None, **kwargs):
-        # Determine active path
-        active_path = "on_true" if state else "on_false"
+        # Determine active and inactive values
+        if state:
+            active = on_true
+            inactive = on_false
+            active_path = "on_true"
+            inactive_path = "on_false"
+        else:
+            active = on_false
+            inactive = on_true
+            active_path = "on_false"
+            inactive_path = "on_true"
 
-        # --- Live display under the node (white text, like your example) ---
+        # --- Live display under the node ---
         if unique_id:
             try:
                 html_text = (
                     f"<b style='color:white;'>State:</b> <b style='color:#a0ffa0;'>{str(state).upper()}</b><br>"
                     f"<b style='color:white;'>Active Path:</b> <b style='color:#a0ffa0;'>{active_path}</b><br>"
-                    f"<b style='color:white;'>Lazy Skip:</b> <span style='color:#a0ffa0;'>inactive branch skipped</span>"
+                    f"<b style='color:white;'>Inactive Path:</b> <b style='color:#ff8080;'>{inactive_path}</b><br>"
+                    f"<b style='color:white;'>Lazy Skip:</b> <span style='color:#a0ffa0;'>inactive branch blocked</span>"
                 )
                 PromptServer.instance.send_progress_text(html_text, unique_id)
             except Exception:
-                pass  # Silent fail if send_progress_text not available
+                pass
 
-        # Return selected branch
-        if state:
-            return (on_true,)
-        else:
-            return (on_false,)
+        # If the inactive branch was connected, return ExecutionBlocker to block upstream execution
+        # (but if it was None, just pass None – no need to block)
+        if inactive is not None:
+            return (ExecutionBlocker(None),)  # This skips execution on the inactive branch
+
+        # Otherwise, return the active value
+        return (active,)
 
 
 # Node registration
@@ -72,4 +85,3 @@ NODE_DISPLAY_NAME_MAPPINGS = {
 }
 
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS']
-
