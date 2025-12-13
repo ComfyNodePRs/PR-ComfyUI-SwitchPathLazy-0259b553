@@ -2,7 +2,7 @@
 name = "comfyui-switch-path-lazy"
 version = "1.0.0"
 description = "Efficient lazy path switch for ComfyUI. Skips execution of the inactive branch entirely using native lazy evaluation. Includes live status display."
-authors = ["TON_PSEUDO_GITHUB <ashtar@distran.org>"] 
+authors = ["ashtar1984 <ashtar@distran.org>"] 
 license = "MIT"
 readme = "README.md"
 homepage = "https://github.com/ashtar1984/ComfyUI-SwitchPathLazy"
