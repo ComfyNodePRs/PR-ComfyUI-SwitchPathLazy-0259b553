@@ -1,4 +1,4 @@
-# Switch Path (Lazy + Info)
+# Switch Path (Lazy)
 
 A simple and efficient path switch for ComfyUI using native **lazy evaluation**.
 
