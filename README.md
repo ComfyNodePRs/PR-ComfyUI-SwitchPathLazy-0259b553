@@ -12,4 +12,4 @@ A simple and efficient path switch for ComfyUI using native **lazy evaluation**.
 1. Go to your `ComfyUI/custom_nodes/` folder.
 2. Clone this repo:
    ```bash
-   git clone https://github.com/TON_USERNAME/ComfyUI-SwitchPathLazy.git
+   git clone https://github.com/ashtar1984/ComfyUI-SwitchPathLazy.git
