@@ -1,10 +1,8 @@
 # switch_path_lazy.py
 
 from server import PromptServer
-from comfy_execution.graph_utils import ExecutionBlocker  # Important !
 
 class AnyType(str):
-    """Wildcard type to accept any input/output type"""
     def __ne__(self, __value: object) -> bool:
         return False
     def __eq__(self, __value: object) -> bool:
@@ -25,6 +23,10 @@ class SwitchPathLazy:
                 "on_true": (ANY_TYPE, {"lazy": True}),
                 "on_false": (ANY_TYPE, {"lazy": True}),
             },
+            "optional": {
+                "mute_on_true_id": ("STRING", {"default": "", "multiline": False, "tooltip": "Node ID à mute quand state=True (ex: Ollama Generate)"}),
+                "mute_on_false_id": ("STRING", {"default": "", "multiline": False, "tooltip": "Node ID à mute quand state=False"}),
+            },
             "hidden": {"unique_id": "UNIQUE_ID"},
         }
 
@@ -34,54 +36,50 @@ class SwitchPathLazy:
     CATEGORY = "flow control"
 
     def check_lazy_status(self, state, on_true=None, on_false=None, **kwargs):
-        """Tell ComfyUI which lazy input is required"""
         if state:
-            return ["on_true"]   # Only require on_true if state=True
+            return ["on_true"]
         else:
-            return ["on_false"]  # Only require on_false if state=False
+            return ["on_false"]
 
-    def execute(self, state, on_true=None, on_false=None, unique_id=None, **kwargs):
-        # Determine active and inactive values
-        if state:
-            active = on_true
-            inactive = on_false
-            active_path = "on_true"
-            inactive_path = "on_false"
-        else:
-            active = on_false
-            inactive = on_true
-            active_path = "on_false"
-            inactive_path = "on_true"
+    def execute(self, state, on_true=None, on_false=None, 
+                mute_on_true_id="", mute_on_false_id="", unique_id=None, **kwargs):
+        
+        active = on_true if state else on_false
+        inactive = on_false if state else on_true
 
-        # --- Live display under the node ---
+        # --- Mute la branche inactive via Impact Pack's Set Mute State mechanism ---
+        # On envoie les commandes pour mute/unmute les nodes cibles
         if unique_id:
             try:
+                # Mute le node de la branche inactive
+                inactive_id = mute_on_true_id if state else mute_on_false_id
+                if inactive_id.strip():
+                    PromptServer.instance.send_sync("impact-set-node-mode", {
+                        "node_id": int(inactive_id.strip()),
+                        "mode": "mute"  # ou "bypass" si tu préfères bypass
+                    })
+
+                # Assure que le node actif est unmuted (au cas où)
+                active_id = mute_on_false_id if state else mute_on_true_id
+                if active_id.strip():
+                    PromptServer.instance.send_sync("impact-set-node-mode", {
+                        "node_id": int(active_id.strip()),
+                        "mode": "always"
+                    })
+
+                # Affichage info
                 html_text = (
                     f"<b style='color:white;'>State:</b> <b style='color:#a0ffa0;'>{str(state).upper()}</b><br>"
-                    f"<b style='color:white;'>Active Path:</b> <b style='color:#a0ffa0;'>{active_path}</b><br>"
-                    f"<b style='color:white;'>Inactive Path:</b> <b style='color:#ff8080;'>{inactive_path}</b><br>"
-                    f"<b style='color:white;'>Lazy Skip:</b> <span style='color:#a0ffa0;'>inactive branch blocked</span>"
+                    f"<b style='color:white;'>Active Path:</b> <b style='color:#a0ffa0;'>{'on_true' if state else 'on_false'}</b><br>"
+                    f"<b style='color:white;'>Muted ID:</b> {inactive_id or 'none'}"
                 )
                 PromptServer.instance.send_progress_text(html_text, unique_id)
-            except Exception:
-                pass
+            except Exception as e:
+                pass  # Si Impact Pack pas installé, silent fail
 
-        # If the inactive branch was connected, return ExecutionBlocker to block upstream execution
-        # (but if it was None, just pass None – no need to block)
-        if inactive is not None:
-            return (ExecutionBlocker(None),)  # This skips execution on the inactive branch
-
-        # Otherwise, return the active value
         return (active,)
 
 
-# Node registration
-NODE_CLASS_MAPPINGS = {
-    "SwitchPathLazy": SwitchPathLazy
-}
-
-NODE_DISPLAY_NAME_MAPPINGS = {
-    "SwitchPathLazy": "Switch Path (Lazy + Info)"
-}
-
+NODE_CLASS_MAPPINGS = {"SwitchPathLazy": SwitchPathLazy}
+NODE_DISPLAY_NAME_MAPPINGS = {"SwitchPathLazy": "Switch Path (Lazy + Auto Mute via Impact)"}
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS']
